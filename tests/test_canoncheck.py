@@ -971,6 +971,9 @@ def test_review_regressions_acks_auth_fail_closed_expect_absent_sql_replace_doct
             return
 
         def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length > 0:
+                self.rfile.read(length)
             self.send_response(401)
             self.end_headers()
 

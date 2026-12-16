@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "canoncheck": {
+      "command": "canoncheck",
+      "args": ["mcp"]
+    }
+  }
+}

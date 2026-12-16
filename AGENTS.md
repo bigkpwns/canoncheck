@@ -22,8 +22,10 @@ uv run canoncheck run -c examples/solo-secops/canoncheck.yaml
 - `src/canoncheck/security.py`: Secret redaction, path deny/traversal guards, proxy-free localhost/LAN HTTP opener.
 - `src/canoncheck/config.py`: YAML v1 loader, `${ENV}` expansion, path validation.
 - `src/canoncheck/probes.py`: Read-only live probes (`file_value`, `file_exists`, `http_json`, `http_status`, `tcp_port`, `tls_cert`, `command`, `ssh_command`, `static`).
-- `src/canoncheck/stores/`: Pluggable read-only adapters (`markdown`, `skills`, `flat_memory`, `openviking`, `http_search` + presets `mem0`/`supermemory`/`hindsight`, `sqlite_query`/`holographic`).
-- `src/canoncheck/engine.py`, `formatters.py`, `cli.py`: Audit runner, `doctor`, deterministic output formatters, CLI entry point.
+- `src/canoncheck/stores/`: Pluggable read-only adapters (`markdown`, `skills`, `flat_memory`, `openviking`, `http_search` + presets `mem0`/`supermemory`/`hindsight`, `sqlite_query`/`holographic`, `repo_refs`).
+- `src/canoncheck/init_repo.py`: Repo-aware starter generator (`canoncheck init --repo`).
+- `src/canoncheck/mcp.py`: Stdlib-only read-only stdio MCP server (`canoncheck mcp`).
+- `src/canoncheck/engine.py`, `formatters.py`, `cli.py`: Audit runner, `doctor`, deterministic output formatters (`text`, `json`, `github`, `sarif`, `antigravity`), CLI entry point.
 
 ## Non-negotiable invariants
 

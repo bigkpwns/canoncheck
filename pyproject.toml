@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "canoncheck"
-version = "0.1.2"
+version = "0.2.0"
 description = "0-token deterministic drift detector between live system state and AI agent knowledge stores."
 readme = "README.md"
 license = { text = "MIT" }

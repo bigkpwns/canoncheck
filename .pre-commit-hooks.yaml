@@ -1,0 +1,8 @@
+- id: canoncheck
+  name: canoncheck
+  description: 0-token read-only drift audit between live state and knowledge stores
+  entry: canoncheck run --offline --quiet
+  language: python
+  pass_filenames: false
+  always_run: true
+  require_serial: true

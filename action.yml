@@ -1,0 +1,58 @@
+name: canoncheck
+description: 0-token deterministic drift audit between live state and agent knowledge stores
+inputs:
+  config:
+    description: Path to canoncheck.yaml
+    required: false
+    default: canoncheck.yaml
+  format:
+    description: "Output format for canoncheck run: github, sarif, text, or json"
+    required: false
+    default: github
+  sarif-file:
+    description: SARIF output path when format is sarif
+    required: false
+    default: canoncheck.sarif
+  args:
+    description: Extra arguments appended to canoncheck run (for example --offline --fail-on warn)
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Install canoncheck
+      shell: bash
+      run: |
+        set -euo pipefail
+        PY=python3
+        if ! command -v "$PY" >/dev/null 2>&1; then
+          PY=python
+        fi
+        "$PY" -m pip install --quiet --disable-pip-version-check "${{ github.action_path }}"
+    - name: Run canoncheck
+      shell: bash
+      env:
+        CANONCHECK_CONFIG: ${{ inputs.config }}
+        CANONCHECK_FORMAT: ${{ inputs.format }}
+        CANONCHECK_SARIF_FILE: ${{ inputs.sarif-file }}
+        CANONCHECK_ARGS: ${{ inputs.args }}
+      run: |
+        set -fuo pipefail
+        EXTRA_ARGS=()
+        if [ -n "$CANONCHECK_ARGS" ]; then
+          read -r -a EXTRA_ARGS <<< "$CANONCHECK_ARGS"
+        fi
+        if [ "$CANONCHECK_FORMAT" = "sarif" ]; then
+          canoncheck run -c "$CANONCHECK_CONFIG" --format sarif ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} > "$CANONCHECK_SARIF_FILE"
+          status=$?
+          if [ -s "$CANONCHECK_SARIF_FILE" ]; then
+            echo "canoncheck: SARIF written to $CANONCHECK_SARIF_FILE"
+          fi
+          exit "$status"
+        fi
+        canoncheck run -c "$CANONCHECK_CONFIG" --format "$CANONCHECK_FORMAT" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
+    - name: Upload SARIF
+      if: ${{ always() && inputs.format == 'sarif' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
