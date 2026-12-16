@@ -1,7 +1,7 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "canoncheck",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "logo": "assets/icon.jpg",
   "description": "0-token deterministic drift detector between live system state and AI agent knowledge stores (Obsidian/Markdown, SKILL.md, MEMORY.md, OpenViking, Mem0, Supermemory, Hindsight, and read-only SQLite)."
 }
