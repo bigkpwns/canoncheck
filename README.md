@@ -45,7 +45,11 @@
 |---|---|
 | `file_value` | JSON (`json_path`, `json_count_where`, `json_all_match`), YAML (`yaml_path`), TOML (`toml_path`), or `regex` |
 | `file_exists` | Required files or executables exist on disk |
+| `file_hash` | SHA-256 baseline check on critical configs or scripts |
+| `markdown_value` | Extracts a canonical value from an active Markdown doc section to verify other stores against it |
 | `http_json` / `http_status` | Proxy-free localhost/LAN HTTP GET with `json_path` or `contains_id` |
+| `http_headers` | Verifies required HTTP security headers (`HSTS`, `CSP`, `X-Content-Type-Options`, etc.) |
+| `dns_doh` | Queries DNS-over-HTTPS (Cloudflare/Google JSON API) for `TXT`/`DMARC`/`SPF`/`CAA`/`A` records |
 | `tcp_port` | Stdlib TCP socket check (`expect_open: true|false`, `ipv4_only: true`, `reachability: soft`) |
 | `tls_cert` | Stdlib TLS handshake verifying chain + `min_days_valid` certificate lifetime |
 | `command` | Argv-only local subprocess (`shell=False`) with optional `json_path`/`regex` |
@@ -68,11 +72,22 @@
 ```bash
 uv sync --extra dev
 uv run canoncheck init
+uv run canoncheck suggest ./vault                     # 0-token starter fact discovery
 uv run canoncheck doctor -c canoncheck.yaml
 uv run canoncheck list -c canoncheck.yaml
 uv run canoncheck diff -c canoncheck.yaml
-uv run canoncheck run -c canoncheck.yaml [--quiet|--verbose|--json|--monitor]
+uv run canoncheck run -c canoncheck.yaml [--format text|json|github|sarif] [--state state.json] [--quiet|--verbose|--monitor]
 uv run canoncheck verify-retire <fact-id> -c canoncheck.yaml
+```
+
+Supports time-boxed risk acceptance (`accepted_until: YYYY-MM-DD`, `accepted_reason`) and flapping debounce (`min_consecutive_failures: 2` with `--state`).
+
+### Antigravity / Coding Agent Install
+
+This repository ships a skill-only `plugin.json` manifest wrapping [skills/canoncheck/SKILL.md](skills/canoncheck/SKILL.md):
+
+```bash
+agy plugin install https://github.com/bigkpwns/canoncheck
 ```
 
 ## Runnable Examples

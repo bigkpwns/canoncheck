@@ -701,6 +701,150 @@ facts: []
         run_audit(load_config(bad_sql))
 
 
+def test_accepted_until_debounce_new_probes_suggest_and_ci_formats(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import hashlib
+    import yaml as pyyaml
+
+    class SecHandler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: Any) -> None:
+            return
+
+        def do_HEAD(self) -> None:
+            self.send_response(200)
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+
+        def do_GET(self) -> None:
+            if self.path.startswith("/dns"):
+                raw = json.dumps({"Answer": [{"data": '"v=DMARC1; p=reject;"'}]}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/dns-json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+    canon_doc = tmp_path / "vault" / "Policy.md"
+    canon_doc.parent.mkdir(parents=True)
+    canon_doc.write_text(
+        "---\nlast_verified: 2026-12-15\n---\n"
+        "# Policy\n"
+        "Backup window: 02:30 UTC\n"
+        "Local API: http://127.0.0.1:8080\n"
+        "Peer: node-a.lan:9000\n",
+        encoding="utf-8",
+    )
+    mem_file = tmp_path / "MEMORY.md"
+    mem_file.write_text("Backup window: 04:00 UTC\n", encoding="utf-8")
+    digest = hashlib.sha256(canon_doc.read_bytes()).hexdigest()
+
+    # 1. suggest scanner emits valid YAML with discovered facts
+    assert main(["suggest", str(canon_doc.parent)]) == 0
+    suggested = pyyaml.safe_load(capsys.readouterr().out)
+    suggested_ids = {f["id"] for f in suggested["facts"]}
+    assert "doc.policy.freshness" in suggested_ids
+    assert "local.port_8080" in suggested_ids
+    assert "lan.node_a_lan_9000" in suggested_ids
+
+    # 2. markdown_value, file_hash, http_headers, accepted_until, debounce, github + sarif formats
+    with _MockServer(SecHandler) as endpoint:
+        cfg_path = tmp_path / "sec.yaml"
+        cfg_path.write_text(
+            f"""version: 1
+stores:
+  mem:
+    type: flat_memory
+    files: ["{mem_file.as_posix()}"]
+facts:
+  - id: policy.backup_sync
+    probe:
+      type: markdown_value
+      path: "{canon_doc.as_posix()}"
+      pattern: "Backup window: (?P<value>.+)"
+    stores:
+      - store: mem
+        pattern: "Backup window: (?P<value>.+)"
+    min_consecutive_failures: 2
+  - id: policy.accepted_drift
+    probe: {{type: static, value: "expected-val"}}
+    stores:
+      - store: mem
+        expect_present: true
+    accepted_until: "2026-12-31"
+    accepted_reason: "Planned migration"
+  - id: policy.hash_ok
+    probe:
+      type: file_hash
+      path: "{canon_doc.as_posix()}"
+      expected_sha256: "{digest}"
+    stores: []
+  - id: web.headers_ok
+    probe:
+      type: http_headers
+      url: "{endpoint}/"
+      require_headers: ["strict-transport-security", "x-content-type-options"]
+      expect_headers: {{"strict-transport-security": "max-age=31536000"}}
+    stores: []
+""",
+            encoding="utf-8",
+        )
+        state_file = tmp_path / "state.json"
+        # First run: policy.backup_sync debounced (1/2) and policy.accepted_drift suppressed -> clean!
+        r1 = run_audit(load_config(cfg_path), today=date(2026, 12, 15), state_path=state_file)
+        assert r1.is_clean
+        assert {s.code for s in r1.suppressed} == {"ACCEPTED_RISK", "DEBOUNCED"}
+
+        # Second consecutive failure triggers real drift for policy.backup_sync!
+        r2 = run_audit(load_config(cfg_path), today=date(2026, 12, 15), state_path=state_file)
+        assert not r2.is_clean
+        assert [f.fact_id for f in r2.findings] == ["policy.backup_sync"]
+
+        # Expired accepted_until (2027-01-02) surfaces policy.accepted_drift!
+        r3 = run_audit(load_config(cfg_path), today=date(2027, 1, 2), state_path=state_file)
+        assert {f.fact_id for f in r3.findings} == {"policy.backup_sync", "policy.accepted_drift"}
+
+        # Verify github & sarif CLI formats
+        capsys.readouterr()
+        assert main(["run", "-c", str(cfg_path), "--format", "github"]) == 1
+        assert "::error " in capsys.readouterr().out
+
+        assert main(["run", "-c", str(cfg_path), "--format", "sarif"]) == 1
+        sarif_doc = json.loads(capsys.readouterr().out)
+        assert sarif_doc["version"] == "2.1.0"
+        assert len(sarif_doc["runs"][0]["results"]) >= 1
+
+    # 3. dns_doh probe tested via mocked opener
+    from canoncheck import probes as probes_mod
+
+    class _FakeResp:
+        def __enter__(self) -> "_FakeResp":
+            return self
+        def __exit__(self, *a: Any) -> None:
+            return None
+        def read(self, n: int = -1) -> bytes:
+            return json.dumps({"Answer": [{"data": '"v=DMARC1; p=reject;"'}]}).encode("utf-8")
+
+    class _FakeOpener:
+        def open(self, req: Any, timeout: float = 5.0) -> _FakeResp:
+            return _FakeResp()
+
+    orig_builder = probes_mod.build_http_opener
+    probes_mod.build_http_opener = lambda *a, **k: _FakeOpener()  # type: ignore[assignment]
+    try:
+        res = probes_mod.run_probe(
+            {"type": "dns_doh", "name": "_dmarc.example.org", "record_type": "TXT", "expect_contains": "p=reject"},
+            load_config(cfg_path).settings,
+        )
+        assert res.ok and "p=reject" in (res.value or "")
+    finally:
+        probes_mod.build_http_opener = orig_builder
+
+
 def test_json_all_match_and_file_exists_probes(tmp_path: Path) -> None:
     jobs = tmp_path / "jobs.json"
     jobs.write_text(
