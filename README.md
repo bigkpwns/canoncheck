@@ -86,7 +86,7 @@ uv run canoncheck run -c canoncheck.yaml [--format text|json|github|sarif] [--fa
 uv run canoncheck verify-retire <fact-id> -c canoncheck.yaml
 ```
 
-Supports composable multi-file configs (`includes: ["conf.d/*.yaml"]`), parallel execution (`--workers N`), `--offline` air-gap mode, `severity: info | warn | error` + `tags: [...]`, time-boxed risk acceptance (`accepted_until`), flapping debounce (`--state`), and SHA-256-hashed compliance receipts (`--receipt`).
+Supports composable multi-file configs (`includes: ["conf.d/*.yaml"]`), parallel execution (`--workers N`), `--offline` air-gap mode, `severity: info | warn | error` + `tags: [...]`, time-boxed risk acceptance (`accepted_until` or `--acks`), flapping debounce (`--state`), and SHA-256-hashed compliance receipts (`--receipt`). Note: store-wide audits (`audit_ttl`, `check_broken_refs`, inline doc blocks) run on unfiltered audits and are skipped when filtering by `--fact` or `--tag`.
 
 ### Antigravity / Coding Agent Install
 

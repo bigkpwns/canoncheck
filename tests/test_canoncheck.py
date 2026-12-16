@@ -551,10 +551,10 @@ facts:
     probe: {{type: tcp_port, host: "127.0.0.1", port: {open_port}, expect_open: false}}
     stores: []
   - id: tls.valid
-    probe: {{type: tls_cert, host: "good.example", port: 443, min_days_valid: 14}}
+    probe: {{type: tls_cert, host: "good.example", port: 443, min_days_valid: 14, ipv4_only: false}}
     stores: []
   - id: tls.expiring
-    probe: {{type: tls_cert, host: "expiring.example", port: 443, min_days_valid: 14}}
+    probe: {{type: tls_cert, host: "expiring.example", port: 443, min_days_valid: 14, ipv4_only: false}}
     stores: []
 """,
             encoding="utf-8",
@@ -957,6 +957,115 @@ facts:
     )
     assert main(["validate", "-c", str(bad_rx)]) == 2
     assert "CONFIG_INVALID" in capsys.readouterr().out
+
+
+def test_review_regressions_acks_auth_fail_closed_expect_absent_sql_replace_doctor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import sqlite3
+    from canoncheck.engine import run_doctor
+
+    # 1. Soft memory stores must fail closed (PROBE_ERROR) on HTTP 401/403
+    class AuthFailHandler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: Any) -> None:
+            return
+
+        def do_POST(self) -> None:
+            self.send_response(401)
+            self.end_headers()
+
+    ov_conf = tmp_path / "ov.conf"
+    with _MockServer(AuthFailHandler) as endpoint:
+        ov_conf.write_text(
+            json.dumps({"url": endpoint, "api_key": "expired", "user": "alice"}),
+            encoding="utf-8",
+        )
+        auth_cfg = tmp_path / "auth401.yaml"
+        auth_cfg.write_text(
+            f"""version: 1
+stores:
+  ov:
+    type: openviking
+    config_path: "{ov_conf.as_posix()}"
+    reachability: soft
+  m0:
+    type: mem0
+    endpoint: "{endpoint}/search"
+    reachability: soft
+facts:
+  - id: auth.check
+    probe: {{type: static, value: "x"}}
+    stores:
+      - {{store: ov, query: "x"}}
+      - {{store: m0, query: "x"}}
+""",
+            encoding="utf-8",
+        )
+        rep = run_audit(load_config(auth_cfg))
+        assert len(rep.soft_skips) == 0
+        assert len(rep.findings) == 2
+        assert all(f.code == "PROBE_ERROR" for f in rep.findings)
+
+    # 2. expect_present: false across skills, flat_memory, sqlite_query + SELECT replace(...) allowed + --acks CLI
+    skills_dir = tmp_path / "skills" / "demo"
+    skills_dir.mkdir(parents=True)
+    (skills_dir / "SKILL.md").write_text("ForbiddenToken present\n", encoding="utf-8")
+    mem_file = tmp_path / "MEMORY.md"
+    mem_file.write_text("ForbiddenToken present\n", encoding="utf-8")
+    db_path = tmp_path / "mem.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("CREATE TABLE memories (id TEXT, content TEXT)")
+        conn.execute("INSERT INTO memories VALUES ('r1', 'ForbiddenToken present')")
+
+    parity_cfg = tmp_path / "parity.yaml"
+    parity_cfg.write_text(
+        f"""version: 1
+stores:
+  sk: {{type: skills, root: "{(tmp_path / 'skills').as_posix()}"}}
+  mem: {{type: flat_memory, files: ["{mem_file.as_posix()}"]}}
+  db:
+    type: sqlite_query
+    db_path: "{db_path.as_posix()}"
+    query: "SELECT id, replace(content, 'X', 'Y') FROM memories WHERE content LIKE :pattern"
+facts:
+  - id: forbid.tok
+    probe: {{type: static, value: "ForbiddenToken"}}
+    stores:
+      - {{store: sk, expect_present: false}}
+      - {{store: mem, expect_present: false}}
+      - {{store: db, query: "ForbiddenToken", expect_present: false}}
+""",
+        encoding="utf-8",
+    )
+    rep_forbid = run_audit(load_config(parity_cfg))
+    assert {f.store for f in rep_forbid.findings} == {"sk", "mem", "db"}
+
+    # --acks suppresses forbid.tok in CLI run
+    acks_file = tmp_path / "acks.json"
+    acks_file.write_text(
+        json.dumps({"acks": {"forbid.tok": {"accepted_until": "2099-01-01", "reason": "test"}}}),
+        encoding="utf-8",
+    )
+    capsys.readouterr()
+    assert main(["run", "-c", str(parity_cfg), "--acks", str(acks_file)]) == 0
+    assert capsys.readouterr().out == "CANON_OK\n"
+
+    # 3. doctor catches per-probe missing ssh_binary and empty markdown root
+    bad_doc_cfg = tmp_path / "doc_check.yaml"
+    bad_doc_cfg.write_text(
+        """version: 1
+stores:
+  empty_md: {type: markdown, root: ""}
+facts:
+  - id: ssh.badbin
+    probe: {type: ssh_command, host: "example.lan", cmd: "hostname", ssh_binary: "nonexistent_ssh_binary_xyz"}
+    stores: []
+""",
+        encoding="utf-8",
+    )
+    checks = {c.name: c for c in run_doctor(load_config(bad_doc_cfg))}
+    assert checks["store:empty_md"].ok is False
+    assert checks["probe:ssh:nonexistent_ssh_binary_xyz"].ok is False
 
 
 def test_json_all_match_and_file_exists_probes(tmp_path: Path) -> None:
