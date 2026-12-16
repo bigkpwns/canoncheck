@@ -1,0 +1,76 @@
+version: 1
+
+settings:
+  exclude_paths:
+    - "**/40_Archive/**"
+    - "**/Retired/**"
+    - "**/.obsidian/**"
+  exclude_sections:
+    - History
+    - Changelog
+    - Archive
+  deny_path_substrings:
+    - OneDrive
+  redact_secrets: true
+  default_timeout_seconds: 5
+
+stores:
+  obsidian:
+    type: markdown
+    root: "./vault"
+    ttl_days_default: 30
+    parse_inline_blocks: true
+  skills:
+    type: skills
+    root: "./skills"
+    check_broken_refs: true
+  memory:
+    type: flat_memory
+    files:
+      - "./MEMORY.md"
+
+facts:
+  - id: inference.local_model
+    description: "Active local inference model in llama-swap config matches docs and memory"
+    probe:
+      type: file_value
+      path: "./live/inference.yaml"
+      yaml_path: "active_model"
+    stores:
+      - store: obsidian
+        file: "Inference-Node.md"
+        expect_present: true
+        max_age_days: 365
+      - store: memory
+        expect_present: true
+    retired:
+      - value: "legacy-node.lan:11434"
+        reason: "Migrated local inference endpoint to 127.0.0.1:12434"
+        sweep_stores: ["obsidian", "skills", "memory"]
+
+  - id: automation.enabled_jobs
+    description: "Enabled scheduled job count matches latest reverse-chronological log entry"
+    probe:
+      type: file_value
+      path: "./live/jobs.json"
+      json_count_where:
+        enabled: true
+    stores:
+      - store: obsidian
+        file: "Cron-Fleet.md"
+        pattern: "Active fleet: (?P<value>\\d+) enabled"
+        match_mode: first
+        max_age_days: 365
+
+  - id: automation.timezone_invariant
+    description: "Every enabled scheduled job pins America/Chicago timezone"
+    probe:
+      type: file_value
+      path: "./live/jobs.json"
+      json_all_match:
+        where:
+          enabled: true
+        assert:
+          timezone: "America/Chicago"
+        min_matches: 1
+    stores: []

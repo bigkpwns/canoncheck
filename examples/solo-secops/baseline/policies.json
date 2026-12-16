@@ -1,0 +1,7 @@
+{
+  "policies": [
+    {"id": "pol-admin", "status": "active", "mfa_required": true, "audit_logging": true},
+    {"id": "pol-vpn", "status": "active", "mfa_required": true, "audit_logging": true},
+    {"id": "pol-legacy", "status": "retired", "mfa_required": false, "audit_logging": false}
+  ]
+}

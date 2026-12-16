@@ -1,0 +1,72 @@
+version: 1
+
+settings:
+  exclude_paths:
+    - "**/Archive/**"
+  exclude_sections:
+    - History
+    - Changelog
+  redact_secrets: true
+  default_timeout_seconds: 5
+
+stores:
+  runbooks:
+    type: markdown
+    root: "./runbooks"
+    ttl_days_default: 90
+
+facts:
+  - id: controls.mfa_enforced
+    description: "Every active privileged policy enforces MFA and audit logging"
+    probe:
+      type: file_value
+      path: "./baseline/policies.json"
+      json_all_match:
+        where:
+          status: "active"
+        assert:
+          mfa_required: true
+          audit_logging: true
+        min_matches: 1
+    stores: []
+
+  - id: controls.edr_policy_count
+    description: "Active baseline policy count matches Incident-Response runbook"
+    probe:
+      type: file_value
+      path: "./baseline/policies.json"
+      json_count_where:
+        status: "active"
+    stores:
+      - store: runbooks
+        file: "Security-Baseline.md"
+        pattern: "Active control policies: (?P<value>\\d+)"
+        match_mode: first
+        max_age_days: 365
+
+  - id: network.legacy_vpn_retired
+    description: "Ensure decommissioned VPN gateway hostname does not linger in active runbooks"
+    probe: null
+    retired:
+      - value: "legacy-vpn.example.internal"
+        reason: "Decommissioned after WireGuard/ZTNA cutover"
+        sweep_stores: ["runbooks"]
+
+  # Live network examples (uncomment for real endpoints):
+  # - id: network.telnet_closed
+  #   description: "Ensure legacy telnet port 23 stays closed on gateway"
+  #   probe:
+  #     type: tcp_port
+  #     host: "192.0.2.1"
+  #     port: 23
+  #     expect_open: false
+  #   stores: []
+  #
+  # - id: edge.tls_expiry
+  #   description: "Verify public portal TLS certificate has >= 21 days remaining"
+  #   probe:
+  #     type: tls_cert
+  #     host: "portal.example.org"
+  #     port: 443
+  #     min_days_valid: 21
+  #   stores: []

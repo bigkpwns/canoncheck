@@ -1,0 +1,2 @@
+active_model: qwen-35b-local
+endpoint: http://127.0.0.1:12434

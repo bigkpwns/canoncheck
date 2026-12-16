@@ -1,0 +1,7 @@
+{
+  "jobs": [
+    {"id": "j1", "name": "nightly-backup", "enabled": true, "timezone": "America/Chicago"},
+    {"id": "j2", "name": "drift-audit", "enabled": true, "timezone": "America/Chicago"},
+    {"id": "j3", "name": "paused-experiment", "enabled": false, "timezone": "UTC"}
+  ]
+}
