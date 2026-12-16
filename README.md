@@ -1,10 +1,35 @@
-# canoncheck
+<div align="center">
 
-0-token deterministic drift detection between **live system state** and **AI agent knowledge stores** (Obsidian/Markdown runbooks, `SKILL.md` trees, flat memory files like `MEMORY.md`/`AGENTS.md`, and OpenViking semantic stores).
+<img alt="canoncheck: 0-token drift auditor between live system state and knowledge stores" src="assets/banner.jpg" width="100%">
 
-Built for two overlapping audiences:
-- **Multi-agent / local-AI operators** fighting context rot across Obsidian, agent skills, memory files, and vector stores.
-- **Solo / founding security engineers and small IT/MSP teams** validating living runbooks, control baselines, TLS expiry, and port posture without heavy SaaS GRC overhead.
+<br>
+
+**0-token deterministic drift detection between live system state and AI agent knowledge stores (Obsidian/Markdown, `SKILL.md`, `MEMORY.md`/`AGENTS.md`, OpenViking, Mem0, Supermemory, Hindsight, and read-only SQLite).**
+
+[![Python](https://img.shields.io/badge/Python-%3E%3D3.11-38BDF8?style=flat-square&labelColor=0D1117)](#cli-commands)
+[![Mode](https://img.shields.io/badge/Mode-Read--Only_%C2%B7_0_Tokens_When_Clean-2EE6A6?style=flat-square&labelColor=0D1117)](#core-design)
+[![License](https://img.shields.io/badge/License-MIT-94A3B8?style=flat-square&labelColor=0D1117)](LICENSE)
+
+[Who This Is For](#who-this-is-for) · [Probes](#probes) · [Stores](#knowledge-stores) · [CLI](#cli-commands) · [Examples](#runnable-examples) · [Hermes Plugin](#hermes-agent-plugin)
+
+</div>
+
+---
+
+## Who this is for
+
+`canoncheck` pays off when **live infrastructure or configs change faster than your notes and agent memory**, and stale facts quietly break future sessions or audits:
+
+- **Multi-store AI / coding-agent power users:** Anyone maintaining Obsidian/Markdown runbooks alongside `SKILL.md` libraries, `MEMORY.md`/`AGENTS.md`, and semantic/vector memory (OpenViking, Mem0, Supermemory, Hindsight, Holographic) who wants automated contradiction detection and fact-retirement verification.
+- **Homelab and local-AI operators:** Mixed Windows/Linux setups running local inference (`llama-swap`, `llama.cpp`, Ollama), scheduled cron fleets, and intermittent/mobile laptops over LAN or VPN.
+- **Solo / founding security engineers and small IT/MSP teams:** Teams of 1 to 3 validating living runbook freshness (`last_verified` TTLs), JSON control baselines (`json_all_match`), TLS certificate expiry windows, forbidden-port checks (`expect_open: false`), and decommissioned-asset tombstones without buying a heavy GRC or CMDB platform.
+- **Dual-agent setups:** Operators pairing an autonomous ops agent (such as Hermes) with an interactive coding/review agent (such as Antigravity, Claude Code, or Codex) where stale context in one store misleads the other.
+
+### When you probably do not need it
+
+- Stateless, single-session chat workflows with no persistent docs or external memory store.
+- Organizations whose infrastructure and documentation are already generated end-to-end from GitOps/Terraform and an enterprise CMDB.
+- Purely creative or personal journaling where notes are not anchored to verifiable live state.
 
 ## Core Design
 
@@ -63,3 +88,10 @@ uv run canoncheck diff -c examples/solo-secops/canoncheck.yaml
 ## Hermes Agent Plugin
 
 For native Hermes tools (`canoncheck_run`, `canoncheck_verify_retire`, `canoncheck_doctor`), 0-token `/canoncheck` slash commands, `hermes canoncheck init --hermes`, and the bundled `canoncheck:canoncheck` skill, see the companion [`canoncheck-plugin`](https://github.com/bigkpwns/canoncheck-plugin) repository.
+
+<div align="center">
+<br>
+<img alt="canoncheck emblem" src="assets/icon.jpg" width="64">
+<br>
+<sub>MIT License</sub>
+</div>
