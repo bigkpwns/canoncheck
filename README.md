@@ -31,6 +31,11 @@
 - Organizations whose infrastructure and documentation are already generated end-to-end from GitOps/Terraform and an enterprise CMDB.
 - Purely creative or personal journaling where notes are not anchored to verifiable live state.
 
+### Scope and practical limits
+
+- **Target concrete invariants, not casual prose:** `canoncheck` stays low-maintenance when assertions focus on hard facts (routes, ports, counts, TLS/DNS/headers, critical contracts, `last_verified` TTLs, and temporary `retired:` tombstones during migrations). Writing dozens of brittle regexes against free-form prose creates unnecessary toil.
+- **Deterministic factual drift, not nuanced semantic contradictions:** Substring, regex, and schema checks reliably catch the concrete operational mismatches (wrong host, wrong schedule, stale model ID, expired cert, lingering retired URI) that actually break agent runs and audits, at zero token cost. It intentionally does not use an LLM to judge subtle prose contradictions.
+
 ## Core Design
 
 - **Read-only by default:** Never modifies live systems, documents, or memory stores.
