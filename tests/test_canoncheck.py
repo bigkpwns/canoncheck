@@ -751,6 +751,23 @@ def test_accepted_until_debounce_new_probes_suggest_and_ci_formats(
     assert "local.port_8080" in suggested_ids
     assert "lan.node_a_lan_9000" in suggested_ids
 
+    # suggest also discovers Tailscale/private endpoints, SSH hosts, and custom HTTPS TLS/DoH
+    edge_doc = tmp_path / "edge_docs"
+    edge_doc.mkdir()
+    (edge_doc / "ops.md").write_text(
+        "# Ops\n- Tailscale API: 100.64.10.5:12434\n- SSH: `ssh ops@worker.lan`\n- Blog: https://notes.myhomelab.org\n- Ignore: https://github.com/org/repo\n",
+        encoding="utf-8",
+    )
+    capsys.readouterr()
+    assert main(["suggest", str(edge_doc)]) == 0
+    edge_cfg = pyyaml.safe_load(capsys.readouterr().out)
+    edge_ids = {f["id"] for f in edge_cfg["facts"]}
+    assert "net.100_64_10_5_12434" in edge_ids
+    assert "ssh.ops_worker_lan" in edge_ids
+    assert "edge.tls_notes_myhomelab_org" in edge_ids
+    assert "edge.dns_notes_myhomelab_org" in edge_ids
+    assert "edge.tls_github_com" not in edge_ids
+
     # 2. markdown_value, file_hash, http_headers, accepted_until, debounce, github + sarif formats
     with _MockServer(SecHandler) as endpoint:
         cfg_path = tmp_path / "sec.yaml"
