@@ -36,6 +36,7 @@
 
 - **Target concrete invariants, not casual prose:** `canoncheck` stays low-maintenance when assertions focus on hard facts (routes, ports, counts, TLS/DNS/headers, critical contracts, `last_verified` TTLs, and temporary `retired:` tombstones during migrations). Writing dozens of brittle regexes against free-form prose creates unnecessary toil.
 - **Deterministic factual drift, not nuanced semantic contradictions:** Substring, regex, and schema checks reliably catch the concrete operational mismatches (wrong host, wrong schedule, stale model ID, expired cert, lingering retired URI, removed repo script or path) that actually break agent runs and audits, at zero token cost. It intentionally does not use an LLM to judge subtle prose contradictions.
+- **Live-tested vs. mock-tested integrations:** `markdown`/`obsidian`, `skills`, `flat_memory`, `repo_refs`, `openviking`, `canoncheck mcp`, Antigravity, and Hermes workflows are tested against live setups. `mem0`, `supermemory`, `hindsight`, `holographic`/`sqlite_query`, `action.yml`, and Claude Code / Codex hook configs are currently verified against mock/unit tests and schema checks; real-world bug reports are welcome.
 
 ## Core Design
 
@@ -119,7 +120,7 @@ stores:
 
 Low-false-positive defaults skip excluded sections (`History`, `Changelog`, `Archive`, `Retired`), HTML comments, and fenced example blocks tagged `example`, `placeholder`, `synthetic`, `illustrative`, `template`, `sample`, `no-check`, or `ignore`. Synthetic tokens (`example.com`, `<placeholder>`, `path/to/...`, `...`, `{{...}}`) are ignored. Paths starting with `..` or `~` and URLs are never treated as repo files. `repo_refs` never executes documented commands; it only reads files and manifests.
 
-For a new repo, generate a lean 5 to 8 fact starter:
+For a new repo, generate a lean starter config:
 
 ```bash
 canoncheck init --repo
@@ -184,7 +185,7 @@ This repository ships `.pre-commit-hooks.yaml` (`id: canoncheck`, running `canon
 ```yaml
 repos:
   - repo: https://github.com/bigkpwns/canoncheck
-    rev: v0.2.0
+    rev: v0.2.1
     hooks:
       - id: canoncheck
 ```
@@ -194,7 +195,7 @@ repos:
 `action.yml` is a lightweight composite action that installs canoncheck from the action checkout and runs it with GitHub annotations or SARIF upload:
 
 ```yaml
-- uses: bigkpwns/canoncheck@v0.2.0
+- uses: bigkpwns/canoncheck@v0.2.1
   with:
     config: canoncheck.yaml
     format: sarif
@@ -244,10 +245,12 @@ Protocol behavior: negotiates `2024-11-05`, `2025-03-26`, or `2025-06-18` (echoe
 
 ### Antigravity / Coding Agent Install
 
-This repository ships a `plugin.json` manifest bundling [skills/canoncheck/SKILL.md](skills/canoncheck/SKILL.md) and [mcp_config.json](mcp_config.json) (read-only `canoncheck mcp` server):
+This repository ships a `plugin.json` manifest bundling [skills/canoncheck/SKILL.md](skills/canoncheck/SKILL.md) and [mcp_config.json](mcp_config.json) (read-only `canoncheck mcp` server). Because `agy plugin install` installs from a local directory, clone the repo and put `canoncheck` on your PATH first:
 
 ```bash
-agy plugin install https://github.com/bigkpwns/canoncheck
+git clone https://github.com/bigkpwns/canoncheck.git
+uv tool install -e ./canoncheck
+agy plugin install ./canoncheck
 ```
 
 ## Runnable Examples
