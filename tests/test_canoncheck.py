@@ -845,6 +845,120 @@ facts:
         probes_mod.build_http_opener = orig_builder
 
 
+def test_includes_validate_offline_severity_tags_parallel_and_receipt(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from canoncheck.models import ConfigError
+
+    conf_d = tmp_path / "conf.d"
+    conf_d.mkdir()
+    mem = tmp_path / "MEMORY.md"
+    mem.write_text("Active item: ok\n", encoding="utf-8")
+
+    (conf_d / "01-security.yaml").write_text(
+        """facts:
+  - id: sec.warn_drift
+    severity: warn
+    tags: [security, docs]
+    probe: {type: static, value: "missing-val"}
+    stores:
+      - store: mem
+        expect_present: true
+  - id: net.offline_skip
+    severity: error
+    tags: [network]
+    probe: {type: http_status, url: "https://example.invalid/health"}
+    stores: []
+""",
+        encoding="utf-8",
+    )
+    root_cfg = tmp_path / "canoncheck.yaml"
+    root_cfg.write_text(
+        f"""version: 1
+includes:
+  - "conf.d/*.yaml"
+stores:
+  mem:
+    type: flat_memory
+    files: ["{mem.as_posix()}"]
+facts:
+  - id: core.ok
+    severity: info
+    tags: [core]
+    probe: {{type: static, value: "Active item: ok"}}
+    stores:
+      - store: mem
+        expect_present: true
+""",
+        encoding="utf-8",
+    )
+
+    # 1. Zero-I/O validate passes
+    capsys.readouterr()
+    assert main(["validate", "-c", str(root_cfg)]) == 0
+    assert "CONFIG_OK" in capsys.readouterr().out
+
+    # 2. Offline + parallel + severity --fail-on error (warn does not fail) vs --fail-on warn (fails)
+    receipt_path = tmp_path / "receipt.json"
+    assert (
+        main(
+            [
+                "run",
+                "-c",
+                str(root_cfg),
+                "--offline",
+                "--workers",
+                "4",
+                "--fail-on",
+                "error",
+                "--receipt",
+                str(receipt_path),
+            ]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "VALUE_DRIFT/WARN" in out
+
+    # Verify receipt integrity
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    assert len(receipt["receipt_sha256"]) == 64
+    assert len(receipt["config_sha256"]) == 64
+    assert receipt["facts_checked"] == 3
+
+    # --fail-on warn returns exit 1, and GitHub format emits ::warning
+    assert main(["run", "-c", str(root_cfg), "--offline", "--fail-on", "warn", "--format", "github"]) == 1
+    assert "::warning " in capsys.readouterr().out
+
+    # --tag core filters to only core.ok (clean)
+    assert main(["run", "-c", str(root_cfg), "--tag", "core"]) == 0
+    assert capsys.readouterr().out == "CANON_OK\n"
+
+    # 3. Circular include detection fails closed
+    cyc_a = tmp_path / "a.yaml"
+    cyc_b = tmp_path / "b.yaml"
+    cyc_a.write_text("version: 1\nincludes: ['b.yaml']\nstores: {}\nfacts: []\n", encoding="utf-8")
+    cyc_b.write_text("includes: ['a.yaml']\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="Circular"):
+        load_config(cyc_a)
+
+    # 4. Invalid regex caught by validate
+    bad_rx = tmp_path / "bad_rx.yaml"
+    bad_rx.write_text(
+        f"""version: 1
+stores:
+  mem: {{type: flat_memory, files: ["{mem.as_posix()}"]}}
+facts:
+  - id: bad.regex
+    probe: {{type: static, value: "x"}}
+    stores: [{{store: mem, pattern: "[unclosed"}}]
+""",
+        encoding="utf-8",
+    )
+    assert main(["validate", "-c", str(bad_rx)]) == 2
+    assert "CONFIG_INVALID" in capsys.readouterr().out
+
+
 def test_json_all_match_and_file_exists_probes(tmp_path: Path) -> None:
     jobs = tmp_path / "jobs.json"
     jobs.write_text(

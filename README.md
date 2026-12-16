@@ -72,15 +72,16 @@
 ```bash
 uv sync --extra dev
 uv run canoncheck init
-uv run canoncheck suggest ./vault                     # 0-token starter fact discovery
+uv run canoncheck suggest ./vault                       # 0-token starter fact discovery
+uv run canoncheck validate -c canoncheck.yaml           # zero-I/O syntax, regex, and schema check
 uv run canoncheck doctor -c canoncheck.yaml
-uv run canoncheck list -c canoncheck.yaml
-uv run canoncheck diff -c canoncheck.yaml
-uv run canoncheck run -c canoncheck.yaml [--format text|json|github|sarif] [--state state.json] [--quiet|--verbose|--monitor]
+uv run canoncheck list -c canoncheck.yaml [--tag security]
+uv run canoncheck diff -c canoncheck.yaml [--workers 4] [--offline] [--tag security]
+uv run canoncheck run -c canoncheck.yaml [--format text|json|github|sarif] [--fail-on error|warn|info] [--workers 4] [--offline] [--state state.json] [--receipt receipt.json] [--quiet|--verbose|--monitor]
 uv run canoncheck verify-retire <fact-id> -c canoncheck.yaml
 ```
 
-Supports time-boxed risk acceptance (`accepted_until: YYYY-MM-DD`, `accepted_reason`) and flapping debounce (`min_consecutive_failures: 2` with `--state`).
+Supports composable multi-file configs (`includes: ["conf.d/*.yaml"]`), parallel execution (`--workers N`), `--offline` air-gap mode, `severity: info | warn | error` + `tags: [...]`, time-boxed risk acceptance (`accepted_until`), flapping debounce (`--state`), and SHA-256-hashed compliance receipts (`--receipt`).
 
 ### Antigravity / Coding Agent Install
 
