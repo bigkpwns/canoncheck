@@ -1108,3 +1108,32 @@ facts:
     assert report.findings[0].code == "PROBE_ERROR"
     assert report.findings[0].fact_id == "cron.tz"
     assert "j2" in report.findings[0].message
+
+
+def test_http_headers_405_fallback_honors_soft_reachability(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import urllib.error
+    from canoncheck import probes as probes_mod
+    from canoncheck.models import AuditSettings
+
+    class _FakeOpener:
+        def open(self, req: Any, timeout: float = 5.0) -> Any:
+            if req.get_method() == "HEAD":
+                raise urllib.error.HTTPError(req.full_url, 405, "Method Not Allowed", {}, None)
+            raise urllib.error.URLError("connection reset")
+
+    monkeypatch.setattr(probes_mod, "build_http_opener", lambda *a, **k: _FakeOpener())
+    settings = AuditSettings()
+
+    soft_res = probes_mod.run_probe(
+        {"type": "http_headers", "url": "https://example.test", "reachability": "soft"},
+        settings,
+    )
+    assert soft_res.ok is True and soft_res.soft_skipped is True
+
+    req_res = probes_mod.run_probe(
+        {"type": "http_headers", "url": "https://example.test", "reachability": "required"},
+        settings,
+    )
+    assert req_res.ok is False and req_res.soft_skipped is False
