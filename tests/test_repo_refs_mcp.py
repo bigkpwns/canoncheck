@@ -878,7 +878,6 @@ def test_hooks_action_plugin_and_versions() -> None:
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert f'version = "{__version__}"' in pyproject
     assert plugin["version"] == __version__
-    assert __version__ == "0.2.0"
 
 
 def test_antigravity_hook_format_and_monitor_semantics(
