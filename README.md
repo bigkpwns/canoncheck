@@ -265,7 +265,7 @@ uv run canoncheck diff -c examples/solo-secops/canoncheck.yaml
 
 ## Hermes Agent Plugin
 
-For native Hermes tools (`canoncheck_run`, `canoncheck_verify_retire`, `canoncheck_doctor`), 0-token `/canoncheck` slash commands, `hermes canoncheck init --hermes`, and the bundled `canoncheck:canoncheck` skill, see the companion [`canoncheck-plugin`](https://github.com/bigkpwns/canoncheck-plugin) repository.
+For native Hermes tools (`canoncheck_run`, `canoncheck_verify_retire`, `canoncheck_doctor`, `canoncheck_pending`), 0-token `/canoncheck` slash commands (including `/canoncheck pending [review]` for pre-approval vetting of staged Hermes background-review memory batches), `hermes canoncheck init --hermes`, and the bundled `canoncheck:canoncheck` skill, see the companion [`canoncheck-plugin`](https://github.com/bigkpwns/canoncheck-plugin) repository.
 
 <div align="center">
 <br>
