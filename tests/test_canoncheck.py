@@ -1157,3 +1157,126 @@ def test_http_headers_405_fallback_honors_soft_reachability(
         settings,
     )
     assert req_res.ok is False and req_res.soft_skipped is False
+
+
+def test_openviking_search_excludes_uri_substrings_and_skips_content_reads(
+    tmp_path: Path,
+) -> None:
+    content_reads_requested: list[str] = []
+
+    class ExclVikingHandler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: Any) -> None:
+            return
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(length)
+            if self.path == "/api/v1/search/find":
+                resp = {
+                    "result": {
+                        "memories": [
+                            {
+                                "uri": "viking://user/alice/memories/events/2026/12/log.md",
+                                "score": 0.99,
+                                "level": 2,
+                                "abstract": "Historical event mentions accounts/fireworks/models/deepseek-v4p1-flash and old-val",
+                            },
+                            {
+                                "uri": "viking://user/alice/memories/entities/delegation.md",
+                                "score": 0.72,
+                                "level": 2,
+                                "abstract": "Entity mentions live-entity-value",
+                            },
+                        ]
+                    }
+                }
+                raw = json.dumps(resp).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+        def do_GET(self) -> None:
+            if self.path.startswith("/api/v1/content/read"):
+                content_reads_requested.append(self.path)
+                raw = json.dumps({"result": "Full content for live-entity-value"}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+    ov_conf = tmp_path / "ovcli.conf"
+    with _MockServer(ExclVikingHandler) as endpoint:
+        ov_conf.write_text(
+            json.dumps({"url": endpoint, "api_key": "tok", "user": "alice"}),
+            encoding="utf-8",
+        )
+        cfg_path = tmp_path / "ov_excl.yaml"
+        cfg_path.write_text(
+            f"""version: 1
+stores:
+  ov:
+    type: openviking
+    config_path: "{ov_conf.as_posix()}"
+    exclude_uri_substrings:
+      - "/memories/events/"
+facts:
+  - id: only.in_excluded_event
+    probe: {{type: static, value: "accounts/fireworks/models/deepseek-v4p1-flash"}}
+    stores:
+      - {{store: ov, query: "delegation fast lane", expect_present: true}}
+  - id: in.active_entity
+    probe: {{type: static, value: "live-entity-value"}}
+    stores:
+      - {{store: ov, query: "delegation fast lane", expect_present: true}}
+""",
+            encoding="utf-8",
+        )
+        rep = run_audit(load_config(cfg_path))
+        # Event-only match must NOT satisfy expect_present; active entity match MUST pass.
+        assert [(f.code, f.fact_id) for f in rep.findings] == [
+            ("VALUE_DRIFT", "only.in_excluded_event")
+        ]
+        # Excluded level-2 URI must NOT trigger /api/v1/content/read HTTP fetches.
+        assert content_reads_requested
+        assert all("events" not in req for req in content_reads_requested)
+
+
+def test_command_probe_preserves_long_error_output_and_honors_max_error_chars() -> None:
+    import sys
+    from canoncheck import probes as probes_mod
+    from canoncheck.models import AuditSettings
+
+    settings = AuditSettings()
+    long_msg = "PENDING_MEMORY count=2 | " + ("batch_detail_" * 60) + " | TAIL_MARKER"
+    assert len(long_msg) > 600
+
+    res_default = probes_mod.run_probe(
+        {
+            "type": "command",
+            "argv": [sys.executable, "-c", f"import sys; sys.exit({long_msg!r})"],
+        },
+        settings,
+    )
+    assert res_default.ok is False
+    assert "TAIL_MARKER" in (res_default.error or "")
+
+    res_capped = probes_mod.run_probe(
+        {
+            "type": "command",
+            "argv": [sys.executable, "-c", f"import sys; sys.exit({long_msg!r})"],
+            "max_error_chars": 80,
+        },
+        settings,
+    )
+    assert res_capped.ok is False
+    assert "TAIL_MARKER" not in (res_capped.error or "")
+    assert len((res_capped.error or "").split(": ", 1)[1]) <= 80
